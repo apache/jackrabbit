@@ -36,6 +36,7 @@ import org.apache.jackrabbit.core.util.db.ConnectionHelper.JtaContext;
  *   <li>{@code STATUS_ROLLEDBACK = 4}</li>
  *   <li>{@code STATUS_UNKNOWN = 5}</li>
  *   <li>{@code STATUS_NO_TRANSACTION = 6}</li>
+ *   <li>{@code STATUS_COMMITTING = 8}</li>
  * </ul>
  */
 public class ConnectionHelperJtaContextTest extends TestCase {
@@ -49,6 +50,15 @@ public class ConnectionHelperJtaContextTest extends TestCase {
 
     public void testStatusNoTransactionMeansNoManagedTransaction() {
         FakeTransactionSynchronizationRegistry tsr = new FakeTransactionSynchronizationRegistry(6);
+        JtaContext ctx = JtaContext.forTesting(tsr);
+        assertFalse(ctx.hasManagedTransaction());
+    }
+
+    public void testStatusCommittingMeansNoManagedTransaction() {
+        // XASessionImpl.commit(Xid) stores the change log while the TM
+        // commits. The pool no longer enlists connections then, so the
+        // caller has to control the JDBC transaction itself.
+        FakeTransactionSynchronizationRegistry tsr = new FakeTransactionSynchronizationRegistry(8);
         JtaContext ctx = JtaContext.forTesting(tsr);
         assertFalse(ctx.hasManagedTransaction());
     }

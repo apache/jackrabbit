@@ -35,7 +35,8 @@ import org.apache.jackrabbit.core.util.db.ConnectionHelper.JtaContext;
 /**
  * Verifies that {@link ConnectionHelper}'s batch-control methods skip the
  * direct JDBC tx-control calls when a managed JTA transaction is active,
- * call them as before when no managed transaction is in progress, and
+ * call them as before when no managed transaction is in progress or the
+ * transaction manager is already committing, and
  * surface a TSR-side rollback-only failure to the caller as a
  * {@link SQLException}.
  *
@@ -127,6 +128,35 @@ public class ConnectionHelperJtaIT extends TestCase {
         }
         assertEquals("Connection.rollback must NOT be called under managed JTA",
                 0, con.rollbackCalls.get());
+    }
+
+    public void testBatchIsCommittedLocallyWhileTransactionManagerCommits() throws SQLException {
+        CountingConnection con = new CountingConnection();
+        ConnectionHelper helper = new ConnectionHelper(new SingletonDataSource(con), false);
+        helper.setJtaContext(JtaContext.forTesting(new FakeTsr(8))); // STATUS_COMMITTING
+
+        helper.startBatch();
+        assertEquals(1, con.setAutoCommitCalls.get());
+        assertFalse("setAutoCommit(false) expected", con.lastAutoCommitArg);
+        helper.endBatch(true);
+
+        assertEquals("nobody else commits the connection in this phase",
+                1, con.commitCalls.get());
+    }
+
+    public void testBatchIsRolledBackLocallyWhileTransactionManagerCommits() throws SQLException {
+        FakeTsr tsr = new FakeTsr(8); // STATUS_COMMITTING
+        CountingConnection con = new CountingConnection();
+        ConnectionHelper helper = new ConnectionHelper(new SingletonDataSource(con), false);
+        helper.setJtaContext(JtaContext.forTesting(tsr));
+
+        helper.startBatch();
+        helper.endBatch(false);
+
+        assertEquals("statements before the failing one must be undone",
+                1, con.rollbackCalls.get());
+        assertEquals("setRollbackOnly() has no effect once the TM commits",
+                0, tsr.rollbackOnlyCalls);
     }
 
     public void testGetConnectionSkipsSetAutoCommitUnderManagedTx() throws SQLException {

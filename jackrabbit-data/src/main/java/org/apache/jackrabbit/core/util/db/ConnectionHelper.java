@@ -106,12 +106,16 @@ public class ConnectionHelper {
     // TransactionSynchronizationRegistry on first use (lazy JNDI lookup so
     // ConnectionHelper instances created before the namespace is fully
     // bound still work) and offers two operations:
-    //   - hasManagedTransaction(): true when a transaction is currently
-    //     associated with this thread; STATUS_NO_TRANSACTION is the only
-    //     status considered safe for direct JDBC tx-control. STATUS_UNKNOWN
-    //     means the TM cannot determine the status, so the helper treats
-    //     it as "associated" (fail closed). Reflection or invocation
-    //     failures with a TSR present are also treated as "associated".
+    //   - hasManagedTransaction(): true when the TM owns the connections
+    //     this thread obtains from the DataSource. That is not the case
+    //     without a transaction and while the TM commits: Jackrabbit writes
+    //     the changes of an XA session in its own commit(Xid), when the
+    //     pool no longer enlists connections. The batch then needs a JDBC
+    //     transaction of its own, otherwise a failing statement leaves the
+    //     preceding ones behind. STATUS_UNKNOWN means the TM cannot
+    //     determine the status, so the helper treats it as "managed" (fail
+    //     closed). Reflection or invocation failures with a TSR present are
+    //     also treated as "managed".
     //   - markRollbackOnly(): mirrors a caller's local rollback intent
     //     onto the global JTA transaction so the TM aborts the global
     //     branch when the caller could not.
@@ -171,7 +175,9 @@ public class ConnectionHelper {
      */
     static final class JtaContext {
 
+        // jakarta.transaction.Status / javax.transaction.Status
         private static final int STATUS_NO_TRANSACTION_VALUE = 6;
+        private static final int STATUS_COMMITTING_VALUE = 8;
 
         private static final JtaContext NONE = new JtaContext(null, null, null);
 
@@ -260,8 +266,11 @@ public class ConnectionHelper {
         }
 
         /**
-         * @return {@code true} if a managed JTA transaction is currently
-         *         associated with this thread. Fail-closed: when a TSR is
+         * @return {@code true} if a JTA transaction is associated with
+         *         this thread and connections obtained now take part in it.
+         *         {@code false} while the transaction manager commits:
+         *         nobody but the caller then commits or rolls back the work
+         *         on a new connection. Fail-closed: when a TSR is
          *         present but the status cannot be determined (reflection
          *         binding missing, invocation failure, non-integer return,
          *         etc.) this method returns {@code true} so callers do not
@@ -289,7 +298,8 @@ public class ConnectionHelper {
             if (!(status instanceof Integer)) {
                 return true;
             }
-            return ((Integer) status).intValue() != STATUS_NO_TRANSACTION_VALUE;
+            int value = ((Integer) status).intValue();
+            return value != STATUS_NO_TRANSACTION_VALUE && value != STATUS_COMMITTING_VALUE;
         }
 
         /**
