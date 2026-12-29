@@ -509,9 +509,10 @@ public class DatabaseJournal extends AbstractJournal implements DatabaseAware {
     }
 
     private void startBatch() throws SQLException {
-        if (lockLevel++ == 0) {
+        if (lockLevel == 0) {
             conHelper.startBatch();
         }
+        lockLevel++;
     }
 
     private void endBatch(boolean successful) {

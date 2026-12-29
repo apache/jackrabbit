@@ -43,6 +43,22 @@ public class DataSourceConfig {
 
     public static final String MAX_POOL_SIZE = "maxPoolSize";
 
+    /**
+     * Whether the connections of a {@code DataSource} obtained through JNDI take part in the JTA
+     * transaction of the calling thread. Jackrabbit then leaves commit and rollback to the
+     * transaction manager while such a transaction is running. Defaults to {@code false}.
+     * <p>
+     * During a JTA transaction only a session whose {@code XAResource} is enlisted can save.
+     * Operations that affect the whole repository do not take part in the transaction and have to be
+     * done outside of it: the first login after startup, creating or first opening a workspace,
+     * registering namespaces and node types, and managing users.
+     * <p>
+     * All stores of a repository should refer to the same {@code DataSource}. The binaries a session
+     * has created in a {@code DbDataStore} disappear when the transaction is rolled back; the session
+     * must then discard its pending changes.
+     */
+    public static final String JTA_MANAGED = "jtaManaged";
+
     private final List<DataSourceDefinition> defs = new ArrayList<DataSourceDefinition>();
 
     /**
@@ -75,10 +91,10 @@ public class DataSourceConfig {
     public static final class DataSourceDefinition {
 
         private static final List<String> allPropNames =
-            Arrays.asList(DRIVER, URL, USER, PASSWORD, DB_TYPE, VALIDATION_QUERY, MAX_POOL_SIZE);
+            Arrays.asList(DRIVER, URL, USER, PASSWORD, DB_TYPE, VALIDATION_QUERY, MAX_POOL_SIZE, JTA_MANAGED);
 
         private static final List<String> allJndiPropNames =
-            Arrays.asList(DRIVER, URL, USER, PASSWORD, DB_TYPE);
+            Arrays.asList(DRIVER, URL, USER, PASSWORD, DB_TYPE, JTA_MANAGED);
 
         private final String logicalName;
 
@@ -95,6 +111,8 @@ public class DataSourceConfig {
         private final String validationQuery;
 
         private final int maxPoolSize;
+
+        private final boolean jtaManaged;
 
         /**
          * Creates a DataSourceDefinition from the given properties and 
@@ -119,6 +137,12 @@ public class DataSourceConfig {
                 throw new ConfigurationException("failed to parse " + MAX_POOL_SIZE
                         + " property for DataSource " + logicalName);
             }
+            String managed = props.getProperty(JTA_MANAGED, "false").trim();
+            if (!"true".equalsIgnoreCase(managed) && !"false".equalsIgnoreCase(managed)) {
+                throw new ConfigurationException("Property " + JTA_MANAGED + " must be true or false, not '"
+                        + managed + "', DataSource logicalName = " + logicalName);
+            }
+            this.jtaManaged = Boolean.parseBoolean(managed);
             verify(props);
         }
 
@@ -151,6 +175,10 @@ public class DataSourceConfig {
                                 + ", DataSource logicalName = " + logicalName);
                     }
                 }
+            } else if (jtaManaged) {
+                throw new ConfigurationException("Property " + JTA_MANAGED
+                        + " is only allowed for a DataSource obtained through JNDI"
+                        + ", DataSource logicalName = " + logicalName);
             }
         }
 
@@ -220,6 +248,14 @@ public class DataSourceConfig {
          */
         public int getMaxPoolSize() {
             return maxPoolSize;
+        }
+
+        /**
+         * @return whether the connections take part in JTA transactions
+         * @see DataSourceConfig#JTA_MANAGED
+         */
+        public boolean isJtaManaged() {
+            return jtaManaged;
         }
     }
 }

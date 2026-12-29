@@ -90,6 +90,7 @@ public class TestAll extends TestCase {
         suite.addTestSuite(MoveTest.class);
         suite.addTestSuite(MoveAtRootTest.class);
         suite.addTestSuite(AddMoveTest.class);
+        suite.addTestSuite(JtaManagedRepositoryTest.class);
 
         return suite;
     }

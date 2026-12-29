@@ -475,6 +475,13 @@ public class BundleDbPersistenceManager
      * FIXME: the retry logic is almost a duplicate of {@code ConnectionHelper.RetryManager}.
      */
     public synchronized void store(final ChangeLog changeLog) throws ItemStateException {
+        if (conHelper.isInJtaTransaction()) {
+            // The change would become visible to other sessions, but disappear from the
+            // database if the JTA transaction is rolled back. An enlisted session does not get
+            // here before the transaction manager commits.
+            throw new ItemStateException("Cannot save in a JTA transaction the session does not take part in:"
+                    + " enlist the XAResource of the session or save outside of the transaction");
+        }
         int failures = 0;
         ItemStateException lastException = null;
         boolean sleepInterrupted = false;

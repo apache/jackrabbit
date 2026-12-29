@@ -43,7 +43,9 @@ import org.slf4j.LoggerFactory;
  * and if a statement fails due to an {@code SQLException}, then it is retried. If the {@code block} argument
  * of the constructor call was {@code false} then it is retried only once. Otherwise the statement is retried
  * until either it succeeds or the thread is interrupted. This clearly assumes that the only cause of {@code
- * SQLExceptions} is faulty {@code Connections} which are restored eventually. <br> <strong>Note</strong>:
+ * SQLExceptions} is faulty {@code Connections} which are restored eventually. A statement is not retried
+ * if its connection takes part in a JTA transaction, because the failure may have ended that transaction,
+ * see {@link #isInJtaTransaction()}. <br> <strong>Note</strong>:
  * This retry logic only applies to the following methods:
  * <ul>
  * <li>{@link #exec(String, Object...)}</li>
@@ -223,7 +225,22 @@ public class ConnectionHelper {
     }
 
     /**
+     * Tells whether the connections of this helper currently take part in a JTA transaction. The
+     * transaction manager then decides about their changes. This is only possible with a
+     * {@link JtaManagedDataSource}, which the {@link ConnectionFactory} creates for a data source
+     * configured with {@link org.apache.jackrabbit.core.config.DataSourceConfig#JTA_MANAGED}.
+     *
+     * @return whether a connection obtained now belongs to the current JTA transaction
+     */
+    public final boolean isInJtaTransaction() {
+        return dataSource instanceof JtaManagedDataSource
+                && ((JtaManagedDataSource) dataSource).isInJtaTransaction();
+    }
+
+    /**
      * Starts the <i>batch mode</i>. If an {@link SQLException} is thrown, then the batch mode is not started.
+     * This includes the case that the connection takes part in a JTA transaction, see
+     * {@link #isInJtaTransaction()}.
      * <p>
      * <strong>Important:</strong> clients that call this method must make sure that
      * {@link #endBatch(boolean)} is called eventually.
@@ -233,6 +250,10 @@ public class ConnectionHelper {
     public final void startBatch() throws SQLException {
         if (inBatchMode()) {
             throw new SQLException("already in batch mode");
+        }
+        if (isInJtaTransaction()) {
+            // the batch could neither be committed nor rolled back on its own
+            throw new SQLException("Batch not possible: the connection takes part in the current JTA transaction");
         }
         Connection batchConnection = null;
         try {
@@ -446,11 +467,17 @@ public class ConnectionHelper {
             return getTransactionAwareBatchConnection();
         } else {
             Connection con = dataSource.getConnection();
-            // JCR-1013: Setter may fail unnecessarily on a managed connection
-            if (!con.getAutoCommit()) {
-                con.setAutoCommit(true);
+            try {
+                // JCR-1013: Setter may fail unnecessarily on a managed connection
+                // JCR-5239: it always fails on a connection enlisted in a JTA transaction
+                if (!con.getAutoCommit() && !isInJtaTransaction()) {
+                    con.setAutoCommit(true);
+                }
+                return con;
+            } catch (SQLException e) {
+                DbUtility.close(con, null, null);
+                throw e;
             }
-            return con;
         }
     }
 
@@ -541,7 +568,8 @@ public class ConnectionHelper {
     	
         public final T doTry() throws SQLException {
             try {
-                if (inBatchMode()) {
+                if (inBatchMode() || isInJtaTransaction()) {
+                    // a repeated statement would not be part of the same transaction
                     return call();
                 } else {
                     boolean sleepInterrupted = false;

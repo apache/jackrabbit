@@ -43,6 +43,46 @@ public class DataSourceConfigTest extends TestCase {
         minimalProps2.put(DataSourceConfig.DB_TYPE, "dbType2");
     }
 
+    public void testJtaManagedIsOffByDefault() throws ConfigurationException {
+        cfg.addDataSourceDefinition("ds", minimalProps);
+        assertFalse(cfg.getDefinitions().get(0).isJtaManaged());
+    }
+
+    public void testJtaManagedJndiConfig() throws ConfigurationException {
+        minimalProps.put(DataSourceConfig.DRIVER, "javax.naming.InitialContext");
+        minimalProps.put(DataSourceConfig.JTA_MANAGED, "true");
+        cfg.addDataSourceDefinition("ds", minimalProps);
+        assertTrue(cfg.getDefinitions().get(0).isJtaManaged());
+    }
+
+    public void testJtaManagedIgnoresWhitespace() throws ConfigurationException {
+        minimalProps.put(DataSourceConfig.DRIVER, "javax.naming.InitialContext");
+        minimalProps.put(DataSourceConfig.JTA_MANAGED, " true ");
+        cfg.addDataSourceDefinition("ds", minimalProps);
+        assertTrue(cfg.getDefinitions().get(0).isJtaManaged());
+    }
+
+    public void testInvalidJtaManaged() {
+        minimalProps.put(DataSourceConfig.DRIVER, "javax.naming.InitialContext");
+        minimalProps.put(DataSourceConfig.JTA_MANAGED, "ture");
+        try {
+            cfg.addDataSourceDefinition("ds", minimalProps);
+            fail("expected ConfigurationException");
+        } catch (ConfigurationException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("'ture'"));
+        }
+    }
+
+    public void testJtaManagedNeedsJndi() {
+        minimalProps.put(DataSourceConfig.JTA_MANAGED, "true");
+        try {
+            cfg.addDataSourceDefinition("ds", minimalProps);
+            fail("expected ConfigurationException");
+        } catch (ConfigurationException e) {
+            // expected: the pool of Jackrabbit never takes part in a JTA transaction
+        }
+    }
+
     public void testEmptyConfig() {
         assertEquals(0, cfg.getDefinitions().size());
     }

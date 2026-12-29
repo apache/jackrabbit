@@ -130,6 +130,9 @@ public final class ConnectionFactory {
                 throw new RepositoryException("DataSource with logicalName " + logicalName
                         + " has not been configured");
             }
+            if (nameToDataSourceDef.get(logicalName).isJtaManaged()) {
+                return new JtaManagedDataSource(ds);
+            }
             return ds;
         }
     }
