@@ -137,7 +137,12 @@ public class DataSourceConfig {
                 throw new ConfigurationException("failed to parse " + MAX_POOL_SIZE
                         + " property for DataSource " + logicalName);
             }
-            this.jtaManaged = Boolean.parseBoolean(props.getProperty(JTA_MANAGED));
+            String managed = props.getProperty(JTA_MANAGED, "false").trim();
+            if (!"true".equalsIgnoreCase(managed) && !"false".equalsIgnoreCase(managed)) {
+                throw new ConfigurationException("Property " + JTA_MANAGED + " must be true or false, not '"
+                        + managed + "', DataSource logicalName = " + logicalName);
+            }
+            this.jtaManaged = Boolean.parseBoolean(managed);
             verify(props);
         }
 

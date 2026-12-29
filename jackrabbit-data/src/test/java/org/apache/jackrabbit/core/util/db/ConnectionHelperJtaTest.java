@@ -18,14 +18,17 @@ package org.apache.jackrabbit.core.util.db;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
+import java.sql.ConnectionBuilder;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.ShardingKeyBuilder;
 import java.util.Hashtable;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -189,6 +192,17 @@ public class ConnectionHelperJtaTest {
 
         RegistryContextFactory.registry = new Object();
         assertTrue(helper.isInJtaTransaction());
+    }
+
+    @Test
+    public void buildersOfTheDataSourceAreUsed() throws SQLException {
+        ConnectionBuilder connectionBuilder = proxy(ConnectionBuilder.class, (method, args) -> null);
+        ShardingKeyBuilder shardingKeyBuilder = proxy(ShardingKeyBuilder.class, (method, args) -> null);
+        DataSource dataSource = new JtaManagedDataSource(proxy(DataSource.class, (method, args) ->
+                method.getName().equals("createConnectionBuilder") ? connectionBuilder : shardingKeyBuilder));
+
+        assertSame(connectionBuilder, dataSource.createConnectionBuilder());
+        assertSame(shardingKeyBuilder, dataSource.createShardingKeyBuilder());
     }
 
     private void assertFailedBatchIsRolledBack(ConnectionHelper helper) throws SQLException {

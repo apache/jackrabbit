@@ -55,6 +55,24 @@ public class DataSourceConfigTest extends TestCase {
         assertTrue(cfg.getDefinitions().get(0).isJtaManaged());
     }
 
+    public void testJtaManagedIgnoresWhitespace() throws ConfigurationException {
+        minimalProps.put(DataSourceConfig.DRIVER, "javax.naming.InitialContext");
+        minimalProps.put(DataSourceConfig.JTA_MANAGED, " true ");
+        cfg.addDataSourceDefinition("ds", minimalProps);
+        assertTrue(cfg.getDefinitions().get(0).isJtaManaged());
+    }
+
+    public void testInvalidJtaManaged() {
+        minimalProps.put(DataSourceConfig.DRIVER, "javax.naming.InitialContext");
+        minimalProps.put(DataSourceConfig.JTA_MANAGED, "ture");
+        try {
+            cfg.addDataSourceDefinition("ds", minimalProps);
+            fail("expected ConfigurationException");
+        } catch (ConfigurationException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("'ture'"));
+        }
+    }
+
     public void testJtaManagedNeedsJndi() {
         minimalProps.put(DataSourceConfig.JTA_MANAGED, "true");
         try {

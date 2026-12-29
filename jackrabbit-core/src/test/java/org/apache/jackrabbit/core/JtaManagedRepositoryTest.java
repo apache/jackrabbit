@@ -26,6 +26,7 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Hashtable;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.jcr.RepositoryException;
@@ -265,7 +266,7 @@ public class JtaManagedRepositoryTest extends TestCase {
         private static Container current;
 
         private final JdbcConnectionPool pool =
-                JdbcConnectionPool.create("jdbc:h2:mem:managed;DB_CLOSE_DELAY=-1", "sa", "");
+                JdbcConnectionPool.create("jdbc:h2:mem:managed-" + UUID.randomUUID(), "sa", "");
         private Connection enlisted;
         private UserTransactionImpl completing;
 
